@@ -52,6 +52,7 @@ body{background:radial-gradient(circle at 50% 0,#1a1405 0,#050505 55%) fixed,#05
 .prod .d{color:var(--mut);font-size:14px}
 a.res{display:block;text-align:center;margin-top:8px;padding:12px;border-radius:10px;background:linear-gradient(#f3d27a,#c9972b);color:#120d03;font-weight:bold;text-decoration:none}
 .vazio{color:var(--mut);text-align:center;padding:22px 0}
+.pfoto{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:10px;border:1px solid #3a2f14;cursor:pointer;margin-bottom:4px}
 </style>
 </head>
 <body>
@@ -258,7 +259,7 @@ function dinheiro(n) { return Number(n).toLocaleString("pt-BR", { style: "curren
 async function carregarProdutos() {
   var box = $("lista-prod");
   try {
-    var r = await sb("produtos?select=id,nome,preco,descricao&ativo=eq.true&order=ordem.asc,nome.asc");
+    var r = await sb("produtos?select=id,nome,preco,descricao,foto&ativo=eq.true&order=ordem.asc,nome.asc");
     if (!r.ok) throw new Error("falhou");
     var lista = await r.json();
     box.innerHTML = "";
@@ -268,6 +269,12 @@ async function carregarProdutos() {
     }
     lista.forEach(function (p) {
       var c = document.createElement("div"); c.className = "card prod";
+      if (p.foto) {
+        var im = document.createElement("img"); im.className = "pfoto"; im.loading = "lazy"; im.alt = p.nome;
+        im.src = SB_URL + "/storage/v1/object/public/produtos/" + encodeURIComponent(p.foto);
+        im.onclick = function () { lb.firstChild.src = im.src; lb.style.display = "flex"; };
+        c.appendChild(im);
+      }
       var t = document.createElement("div"); t.className = "t";
       var n = document.createElement("span"); n.textContent = p.nome;
       var pr = document.createElement("b"); pr.textContent = dinheiro(p.preco);
