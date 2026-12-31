@@ -16,7 +16,7 @@ h2{font-size:18px;color:var(--gold);margin:22px 0 10px;border-bottom:1px solid v
 .top{display:flex;justify-content:space-between;align-items:center;gap:12px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:10px}
 label{display:block;font-size:14px;color:var(--mut);margin:12px 0 5px}
-input[type=text],input[type=email],input[type=password],input[type=tel],select,textarea{width:100%;padding:12px;border-radius:10px;border:1px solid #4a3c18;background:#0f0c06;color:var(--txt);font-size:16px;font-family:inherit}
+input[type=text],input[type=email],input[type=password],input[type=tel],input[type=time],select,textarea{width:100%;padding:12px;border-radius:10px;border:1px solid #4a3c18;background:#0f0c06;color:var(--txt);font-size:16px;font-family:inherit}
 textarea{min-height:80px;resize:vertical}
 button{font-family:inherit;font-size:16px;cursor:pointer}
 .btn{display:block;width:100%;margin-top:16px;padding:14px;border:0;border-radius:12px;background:linear-gradient(#f3d27a,#c9972b);color:#120d03;font-weight:bold}
@@ -81,6 +81,7 @@ a.ghost{text-decoration:none;display:inline-block}
     <button id="t1" class="on" type="button">Agenda</button>
     <button id="t2" type="button">Produtos</button>
     <button id="t3" type="button">Loja</button>
+    <button id="t4" type="button">Horários</button>
   </div>
   <div id="msg" class="msg"></div>
 
@@ -97,6 +98,16 @@ a.ghost{text-decoration:none;display:inline-block}
   <div id="p2" hidden>
     <button id="novoProd" class="btn" type="button">+ Novo produto</button>
     <div id="listaProd"></div>
+  </div>
+
+  <div id="p4" hidden>
+    <div class="card">
+      <label for="novaHora">Novo horário</label>
+      <input id="novaHora" type="time">
+      <button id="addHora" class="btn" type="button">Adicionar horário</button>
+    </div>
+    <div class="card" id="listaHoras"></div>
+    <div class="msg" style="color:var(--mut)">Os horários valem para todos os dias. Quem já está agendado continua no horário que marcou.</div>
   </div>
 
   <div id="p3" hidden>
@@ -227,15 +238,17 @@ $("sair").onclick = sairDaConta;
 
 /* ---------- abas ---------- */
 function aba(n) {
-  ["p1", "p2", "p3"].forEach(function (id, i) { $(id).hidden = n !== i + 1; $("t" + (i + 1)).className = n === i + 1 ? "on" : ""; });
+  ["p1", "p2", "p3", "p4"].forEach(function (id, i) { $(id).hidden = n !== i + 1; $("t" + (i + 1)).className = n === i + 1 ? "on" : ""; });
   aviso("");
   if (n === 1) carregarAgenda();
   if (n === 2) carregarProdutos();
   if (n === 3) carregarLoja();
+  if (n === 4) carregarHoras();
 }
 $("t1").onclick = function () { aba(1); };
 $("t2").onclick = function () { aba(2); };
 $("t3").onclick = function () { aba(3); };
+$("t4").onclick = function () { aba(4); };
 
 function abrirPainel() {
   $("login").hidden = true; $("painel").hidden = false; $("sair").hidden = false;
@@ -252,12 +265,15 @@ function abrirPainel() {
 async function carregarAgenda() {
   var dia = $("dia").value, box = $("agenda");
   try {
+    await buscarHoras();
     var r = await api("agendamentos?select=*&dia=eq." + dia + "&order=hora.asc");
     if (!r.ok) throw new Error("Não foi possível carregar a agenda.");
     var lista = await r.json(), mapa = {};
     lista.forEach(function (a) { mapa[a.hora.slice(0, 5)] = a; });
     box.innerHTML = "";
-    HORAS.forEach(function (hora) {
+    // mostra também quem marcou num horário que depois foi mudado ou removido
+    var horasDoDia = HORAS.concat(Object.keys(mapa).filter(function (h) { return HORAS.indexOf(h) < 0; })).sort();
+    horasDoDia.forEach(function (hora) {
       var a = mapa[hora], linha = el("div", "row"), info = el("div", "info"), acoes = el("div", "acoes");
       linha.appendChild(el("span", "hr", hora));
       if (!a) {
@@ -311,6 +327,55 @@ $("libDia").onclick = async function () {
     if (!r.ok) throw new Error("Não foi possível liberar.");
     carregarAgenda();
   } catch (e) { aviso(e.message, true); }
+};
+
+/* ---------- horários ---------- */
+async function buscarHoras() {
+  var r = await api("config?select=*&id=eq.1");
+  if (!r.ok) throw new Error("Não foi possível carregar os horários.");
+  var c = (await r.json())[0];
+  if (c && Array.isArray(c.horarios)) HORAS = c.horarios.slice().sort();
+}
+async function carregarHoras() {
+  try { await buscarHoras(); desenharHoras(); }
+  catch (e) { aviso(e.message, true); }
+}
+function desenharHoras() {
+  var box = $("listaHoras"); box.innerHTML = "";
+  if (!HORAS.length) box.appendChild(el("div", "vazio", "Nenhum horário. Adicione o primeiro acima."));
+  HORAS.forEach(function (hora) {
+    var linha = el("div", "row"), info = el("div", "info"), acoes = el("div", "acoes");
+    var campoHora = el("input"); campoHora.type = "time"; campoHora.value = hora;
+    campoHora.setAttribute("aria-label", "Horário " + hora);
+    info.appendChild(campoHora);
+    acoes.appendChild(botao("Salvar", "ghost small", function () {
+      var nova = campoHora.value.slice(0, 5);
+      if (!nova) { aviso("Escolha um horário.", true); return; }
+      if (nova === hora) return;
+      if (HORAS.indexOf(nova) > -1) { aviso("Esse horário já existe.", true); return; }
+      salvarHoras(HORAS.map(function (h) { return h === hora ? nova : h; }), "Horário alterado.");
+    }));
+    acoes.appendChild(botao("Remover", "ghost small danger", function () {
+      if (!confirm("Remover o horário " + hora + "?")) return;
+      salvarHoras(HORAS.filter(function (h) { return h !== hora; }), "Horário removido.");
+    }));
+    linha.appendChild(info); linha.appendChild(acoes); box.appendChild(linha);
+  });
+}
+async function salvarHoras(lista, texto) {
+  lista.sort();
+  try {
+    var r = await api("config?id=eq.1", { method: "PATCH", prefer: "return=representation", body: { horarios: lista } });
+    if (!r.ok || !(await r.json()).length) throw new Error("Não foi possível salvar. Confira se o SQL dos horários foi rodado.");
+    HORAS = lista; desenharHoras(); aviso(texto);
+    return true;
+  } catch (e) { aviso(e.message, true); return false; }
+}
+$("addHora").onclick = async function () {
+  var nova = $("novaHora").value.slice(0, 5);
+  if (!nova) { aviso("Escolha um horário.", true); return; }
+  if (HORAS.indexOf(nova) > -1) { aviso("Esse horário já existe.", true); return; }
+  if (await salvarHoras(HORAS.concat(nova), "Horário adicionado.")) $("novaHora").value = "";
 };
 
 /* ---------- produtos ---------- */
