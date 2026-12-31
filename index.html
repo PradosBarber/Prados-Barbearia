@@ -129,14 +129,20 @@ function sb(caminho, op) {
 }
 
 /* ---------- tabela de preços e serviços ---------- */
-SERVICOS.forEach(function (s) {
+function desenharPrecos() {
+ var escolhido = $("serv").value;
+ $("precos").innerHTML = ""; $("serv").innerHTML = "";
+ SERVICOS.forEach(function (s) {
   var d = document.createElement("div"); d.className = "price";
   var a = document.createElement("span"); a.textContent = s[0];
   var b = document.createElement("b"); b.textContent = s[1];
   d.appendChild(a); d.appendChild(b); $("precos").appendChild(d);
   var o = document.createElement("option"); o.value = s[0]; o.textContent = s[0] + " — " + s[1];
   $("serv").appendChild(o);
-});
+ });
+ if (SERVICOS.some(function (s) { return s[0] === escolhido; })) $("serv").value = escolhido;
+}
+desenharPrecos();
 
 function iso(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
 function br(d) { return String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0"); }
@@ -185,6 +191,10 @@ async function carregarEstado() {
     aberto = cf.length ? cf[0].aberto !== false : true;
     avisoLoja = cf.length ? (cf[0].aviso || "") : "";
     if (cf.length && Array.isArray(cf[0].horarios)) HORAS = cf[0].horarios.slice().sort();
+    if (cf.length && Array.isArray(cf[0].precos) && cf[0].precos.length) {
+      SERVICOS = cf[0].precos.map(function (x) { return [x.nome, x.preco]; });
+      desenharPrecos();
+    }
     mostrarFaixa();
     semConexao = false;
   } catch (e) {
