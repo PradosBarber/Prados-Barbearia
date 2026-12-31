@@ -24,8 +24,8 @@ button{font-family:inherit;font-size:16px;cursor:pointer}
 .ghost{padding:10px 14px;border-radius:10px;border:1px solid var(--gold);background:transparent;color:var(--gold2)}
 .ghost.danger{border-color:#a3402f;color:var(--bad)}
 .ghost.small{padding:8px 12px;font-size:14px}
-.tabs{display:flex;gap:8px;margin-top:16px}
-.tabs button{flex:1;padding:12px;border-radius:10px;border:1px solid var(--gold);background:transparent;color:var(--gold2)}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.tabs button{flex:1 0 28%;padding:12px;border-radius:10px;border:1px solid var(--gold);background:transparent;color:var(--gold2)}
 .tabs button.on{background:var(--gold);color:#120d03;font-weight:bold}
 .msg{min-height:20px;margin-top:10px;font-size:14px;color:var(--gold2)}
 .msg.erro{color:var(--bad)}
@@ -82,6 +82,7 @@ a.ghost{text-decoration:none;display:inline-block}
     <button id="t2" type="button">Produtos</button>
     <button id="t3" type="button">Loja</button>
     <button id="t4" type="button">Horários</button>
+    <button id="t5" type="button">Preços</button>
   </div>
   <div id="msg" class="msg"></div>
 
@@ -108,6 +109,13 @@ a.ghost{text-decoration:none;display:inline-block}
     </div>
     <div class="card" id="listaHoras"></div>
     <div class="msg" style="color:var(--mut)">Os horários valem para todos os dias. Quem já está agendado continua no horário que marcou.</div>
+  </div>
+
+  <div id="p5" hidden>
+    <div id="listaPrecos"></div>
+    <button id="novoPreco" class="ghost" type="button" style="width:100%;margin-top:10px">+ Novo serviço</button>
+    <button id="salvarPrecos" class="btn" type="button" disabled>Salvar preços</button>
+    <div class="msg" style="color:var(--mut)">As mudanças só aparecem no site depois de tocar em Salvar preços.</div>
   </div>
 
   <div id="p3" hidden>
@@ -238,17 +246,19 @@ $("sair").onclick = sairDaConta;
 
 /* ---------- abas ---------- */
 function aba(n) {
-  ["p1", "p2", "p3", "p4"].forEach(function (id, i) { $(id).hidden = n !== i + 1; $("t" + (i + 1)).className = n === i + 1 ? "on" : ""; });
+  ["p1", "p2", "p3", "p4", "p5"].forEach(function (id, i) { $(id).hidden = n !== i + 1; $("t" + (i + 1)).className = n === i + 1 ? "on" : ""; });
   aviso("");
   if (n === 1) carregarAgenda();
   if (n === 2) carregarProdutos();
   if (n === 3) carregarLoja();
   if (n === 4) carregarHoras();
+  if (n === 5) carregarPrecos();
 }
 $("t1").onclick = function () { aba(1); };
 $("t2").onclick = function () { aba(2); };
 $("t3").onclick = function () { aba(3); };
 $("t4").onclick = function () { aba(4); };
+$("t5").onclick = function () { aba(5); };
 
 function abrirPainel() {
   $("login").hidden = true; $("painel").hidden = false; $("sair").hidden = false;
@@ -376,6 +386,52 @@ $("addHora").onclick = async function () {
   if (!nova) { aviso("Escolha um horário.", true); return; }
   if (HORAS.indexOf(nova) > -1) { aviso("Esse horário já existe.", true); return; }
   if (await salvarHoras(HORAS.concat(nova), "Horário adicionado.")) $("novaHora").value = "";
+};
+
+/* ---------- preços dos cortes ---------- */
+function linhaPreco(s) {
+  var c = el("div", "card"), nome = el("input"), preco = el("input");
+  nome.type = "text"; nome.maxLength = 40; nome.value = s.nome; nome.className = "pnome";
+  preco.type = "text"; preco.maxLength = 30; preco.value = s.preco; preco.placeholder = "30,00"; preco.className = "pvalor";
+  [["Serviço", nome], ["Preço (R$)", preco]].forEach(function (x) {
+    var l = el("label", "", x[0]); l.appendChild(x[1]); c.appendChild(l);
+  });
+  var b = botao("Remover", "ghost small danger", function () { if (confirm("Remover " + (nome.value || "este serviço") + "?")) c.remove(); });
+  b.style.marginTop = "10px"; c.appendChild(b);
+  return c;
+}
+async function carregarPrecos() {
+  var box = $("listaPrecos"); box.innerHTML = ""; $("salvarPrecos").disabled = true;
+  try {
+    var r = await api("config?select=*&id=eq.1");
+    if (!r.ok) throw new Error("Não foi possível carregar os preços.");
+    var c = (await r.json())[0];
+    if (!c || !Array.isArray(c.precos)) throw new Error("Falta rodar o precos.sql no Supabase.");
+    box.innerHTML = "";
+    c.precos.forEach(function (s) { box.appendChild(linhaPreco(s)); });
+    $("salvarPrecos").disabled = false;
+  } catch (e) { aviso(e.message, true); }
+}
+$("novoPreco").onclick = function () {
+  var c = linhaPreco({ nome: "", preco: "" }); $("listaPrecos").appendChild(c); c.querySelector("input").focus();
+};
+$("salvarPrecos").onclick = async function () {
+  var lista = [], erro = "";
+  Array.prototype.forEach.call($("listaPrecos").children, function (c) {
+    var n = c.querySelector(".pnome").value.trim(), p = c.querySelector(".pvalor").value.trim();
+    if (!n || !p) erro = "Preencha o nome e o preço de todos os serviços.";
+    // só número vira "R$ 30,00"; textos como "R$ 5,00 à R$ 15,00" ficam como estão
+    if (/^(R\$\s*)?\d+([.,]\d{1,2})?$/.test(p)) p = "R$ " + numero(p).toFixed(2).replace(".", ",");
+    lista.push({ nome: n, preco: p });
+  });
+  if (!lista.length) erro = "Deixe pelo menos um serviço.";
+  if (erro) { aviso(erro, true); return; }
+  try {
+    var r = await api("config?id=eq.1", { method: "PATCH", prefer: "return=representation", body: { precos: lista } });
+    if (!r.ok || !(await r.json()).length) throw new Error("Não foi possível salvar.");
+    await carregarPrecos();
+    aviso("Preços salvos. O site já mostra os novos valores.");
+  } catch (e) { aviso(e.message, true); }
 };
 
 /* ---------- produtos ---------- */
